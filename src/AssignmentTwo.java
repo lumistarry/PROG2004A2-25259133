@@ -225,6 +225,36 @@ public class AssignmentTwo {
         dolphin.runCycle();                                   // refused: no operator
         dolphin.assignOperator(ben);
 
+        // ===== PART 6 - Managing the park =====
+        // A LinkedHashMap keyed by ID gives one-step lookup; a HashSet counts
+        // distinct visitors.
+        Display.heading("PART 6 - Managing the park");
+
+        Display.subheading("6.1 Registering attractions of different kinds");
+        ThemePark park = new ThemePark("Sunshine Bay Theme Park");
+        Show magic = new Show("202", "The Grand Illusion", 30, "Magic");
+        park.registerAttraction(thunder);
+        park.registerAttraction(carousel);
+        park.registerAttraction(dolphin);
+        park.registerAttraction(magic);
+        park.registerAttraction(new Ride("101", "Copy of Thunder Mountain", 4));  // duplicate ID
+        park.registerAttraction(null);
+
+        Display.subheading("6.2 Looking an attraction up directly by its identifier");
+        Attraction found = park.findAttraction("201");
+        System.out.println("  The object that came back:");
+        System.out.println(found);
+        park.findAttraction("999");
+
+        Display.subheading("6.3 How busy has each attraction been?");
+        park.displaySeatsServedPerAttraction();
+
+        Display.subheading("6.4 How many different people has the park admitted?");
+        park.displayDistinctVisitors();
+        System.out.println("  countDistinctVisitors() = " + park.countDistinctVisitors()
+                + ", while the attractions between them have served " + countSeats(park)
+                + " seat(s): visitors who went on several attractions are counted once.");
+
         Display.heading("End of demonstration - PROG2004 A2, Shuo Lu (25259133)");
     }
 
@@ -252,5 +282,13 @@ public class AssignmentTwo {
         return attraction.getName() + " - waiting: " + attraction.getWaitingCount()
                 + ", seats served: " + attraction.getSeatsServed()
                 + ", cycles run: " + attraction.getCyclesRun();
+    }
+
+    private static int countSeats(ThemePark park) {
+        int seats = 0;
+        for (Attraction attraction : park.getAttractions()) {
+            seats += attraction.getSeatsServed();
+        }
+        return seats;
     }
 }

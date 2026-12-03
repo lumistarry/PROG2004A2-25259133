@@ -46,6 +46,10 @@ public abstract class Attraction {
     // DISTINCT visitors is the opposite job, which is why the park uses a Set for that.
     private final List<Visitor> visitHistory = new ArrayList<>();
 
+    // The park this attraction belongs to, or null while standalone. Used to keep the
+    // single park-wide tally of served visitors up to date as cycles run.
+    private ThemePark park;
+
     /**
      * @param attractionId     unique identifier for this attraction
      * @param name             display name
@@ -412,6 +416,9 @@ public abstract class Attraction {
         }
 
         cyclesRun++;
+        if (park != null) {
+            park.addVisitorsServed(served);
+        }
         log("cycle #" + cyclesRun + " complete (" + getAttractionType().toLowerCase()
                 + " run by " + operator.getName() + "): " + served + " visitor(s) served, "
                 + waitingLine.size() + " still waiting.");
@@ -426,6 +433,14 @@ public abstract class Attraction {
     // refilling a queue or history belong to ThemePark and ParkFileStore, not to outside
     // code. Restoring also skips the join rules and the per-visitor logging, because
     // these visitors were already in the line when the park was saved.
+
+    void attachTo(ThemePark park) {
+        this.park = park;
+    }
+
+    ThemePark getPark() {
+        return park;
+    }
 
     void restoreWaitingVisitor(Visitor visitor) {
         if (visitor != null) {
