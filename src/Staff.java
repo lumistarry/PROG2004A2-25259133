@@ -1,6 +1,10 @@
 /**
  * A member of the park's staff.
  *
+ * <p>Staff are the only people who may inspect things, and they do it through the
+ * {@link Inspectable} interface rather than a concrete type, which is why one method
+ * can inspect both a {@link Ride} and a {@link Toilet}.</p>
+ *
  * @author Shuo Lu (25259133)
  */
 public class Staff extends Person {
@@ -71,6 +75,43 @@ public class Staff extends Person {
     public void setYearsOfService(int yearsOfService) {
         this.yearsOfService =
                 Validate.requireRange(yearsOfService, 0, MAXIMUM_YEARS_OF_SERVICE, "Years of service");
+    }
+
+    /**
+     * Inspects anything honouring the {@link Inspectable} contract, so this one method
+     * covers a ride, a toilet, and anything inspectable added in future. The item is
+     * closed during the inspection and only reopened if it passed.
+     *
+     * @param item   the thing to inspect; null is reported and ignored
+     * @param passed {@code true} if the item meets the safety requirements
+     * @param notes  optional remarks recorded with the outcome
+     */
+    public void performInspection(Inspectable item, boolean passed, String notes) {
+        if (item == null) {
+            System.out.println("  " + getName() + " cannot inspect an item that does not exist.");
+            return;
+        }
+        System.out.println("  " + getName() + " begins the inspection of " + item.describeInspectable() + ".");
+        item.closeForInspection();
+        System.out.println("    During inspection -> " + item.getInspectionStatus());
+        item.recordInspection(getName(), passed, notes);
+        if (passed) {
+            item.reopenAfterInspection();
+            System.out.println("    Outcome: PASSED -> " + item.getInspectableName() + " is back in service.");
+        } else {
+            System.out.println("    Outcome: FAILED -> " + item.getInspectableName()
+                    + " stays closed until the fault is repaired.");
+        }
+        System.out.println("    After inspection  -> " + item.getInspectionStatus());
+    }
+
+    /**
+     * Overload for a routine inspection that the item passes.
+     *
+     * @param item the thing to inspect
+     */
+    public void performInspection(Inspectable item) {
+        performInspection(item, true, "routine daily check");
     }
 
     /**

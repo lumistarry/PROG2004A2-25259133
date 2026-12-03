@@ -82,6 +82,149 @@ public class AssignmentTwo {
         }
         System.out.println("  Hannah is unchanged: " + hannah.getSummary());
 
+        // ===== PART 2 - Modelling the park's attractions =====
+        // Attraction is abstract, so no "generic attraction" can exist. Ride also
+        // implements Inspectable, a contract it shares with Toilet.
+        Display.heading("PART 2 - Modelling the park's attractions");
+
+        Display.subheading("2.1 Creating a ride, a show and a toilet");
+        Ride thunder = new Ride("101", "Thunder Mountain", 4, 120);
+        Ride carousel = new Ride("102", "Merry-go-Round", 6, 90);
+        Show dolphin = new Show("201", "Dolphin Splash", 8, 25, "Marine performance");
+        Toilet northToilets = new Toilet("301", "North Toilets", "Beside the main gate");
+        System.out.println(thunder);
+        System.out.println(carousel);
+        System.out.println(dolphin);
+        System.out.println(northToilets);
+        // This would not compile, which is the point of making Attraction abstract:
+        //     Attraction generic = new Attraction("999", "Generic", 2);
+
+        Display.subheading("2.2 One loop, three kinds of behaviour (polymorphism)");
+        List<Attraction> allAttractions = new ArrayList<>();
+        allAttractions.add(thunder);
+        allAttractions.add(carousel);
+        allAttractions.add(dolphin);
+        for (Attraction attraction : allAttractions) {
+            System.out.println("  ID " + attraction.getAttractionId() + " is a "
+                    + attraction.getAttractionType() + " called \"" + attraction.getName()
+                    + "\" taking " + attraction.getVisitorsPerCycle() + " visitor(s) per cycle."
+                    + "  Can staff inspect it? " + (attraction instanceof Inspectable ? "yes" : "no"));
+        }
+
+        Display.subheading("2.3 Assigning and removing an operator");
+        thunder.assignOperator(alice);
+        thunder.removeOperator();
+        thunder.removeOperator();          // there is nobody left to remove
+        thunder.assignOperator(alice);
+        dolphin.assignOperator(ben);
+
+        Display.subheading("2.4 A staff member inspects a ride (Inspectable)");
+        chloe.performInspection(thunder, true, "brakes and restraints checked");
+
+        Display.subheading("2.5 The same method inspects a toilet, which is not an attraction");
+        chloe.performInspection(northToilets, true, "cleaned and restocked");
+        System.out.println("  The toilet is available to visitors again? " + northToilets.isAvailableToVisitors());
+
+        // ===== PART 3 - The waiting line =====
+        // A Queue (LinkedList): strictly first in, first out, with no cap.
+        Display.heading("PART 3 - The waiting line");
+
+        Display.subheading("3.1 Visitors join the line for Thunder Mountain");
+        thunder.addToWaitingLine(hannah);
+        thunder.addToWaitingLine(isaac);
+        thunder.addToWaitingLine(graceOlder);
+        thunder.addToWaitingLine(mia);       // 105 cm, and this ride requires 120 cm
+        thunder.addToWaitingLine(daniel);
+
+        Display.subheading("3.2 Displaying the line in the order the visitors joined");
+        thunder.displayWaitingLine();
+
+        Display.subheading("3.3 Serving the visitor at the front of the line");
+        Visitor firstServed = thunder.removeNextFromWaitingLine();
+        System.out.println("  The method returned: " + firstServed.getSummary());
+        thunder.displayWaitingLine();
+
+        Display.subheading("3.4 Mia is tall enough for the gentler ride, and an empty line reports itself");
+        carousel.addToWaitingLine(mia);
+        carousel.displayWaitingLine();
+        carousel.removeNextFromWaitingLine();
+        carousel.removeNextFromWaitingLine();   // the line is now empty
+        carousel.displayWaitingLine();
+
+        // ===== PART 4 - The visit history =====
+        // An ArrayList: it grows, keeps service order, and may hold the same
+        // visitor twice.
+        Display.heading("PART 4 - The visit history");
+
+        Display.subheading("4.1 Recording visitors in the Merry-go-Round's history");
+        carousel.recordVisit(graceOlder);
+        carousel.recordVisit(hannah);
+        carousel.recordVisit(graceYounger);
+        carousel.recordVisit(daniel);
+        carousel.recordVisit(isaac);
+        carousel.recordVisit(graceOlder);    // Grace came back for a second ride
+
+        Display.subheading("4.2 Is a particular visitor in the history?");
+        carousel.hasServed(daniel);
+        carousel.hasServed(mia);
+        Visitor hannahFromTheGate = new Visitor("9001", "Hannah Brooks", 34, 168, "VIP");
+        System.out.println("  A brand new object carrying ID 9001 is still recognised:");
+        carousel.hasServed(hannahFromTheGate);
+
+        Display.subheading("4.3 How many seats has the attraction served?");
+        System.out.println("  Merry-go-Round has served " + carousel.getSeatsServed()
+                + " seat(s) (Grace Hall is counted twice because she rode twice).");
+
+        Display.subheading("4.4 The history in the order visitors were served");
+        carousel.displayVisitHistory();
+
+        Display.subheading("4.5 The same history ordered by age (Comparable)");
+        carousel.displayVisitHistoryByAge();
+
+        Display.subheading("4.6 The same history ordered by name, then age (Comparator)");
+        carousel.displayVisitHistoryByNameThenAge();
+
+        // ===== PART 5 - Operating an attraction =====
+        // runCycle() is final and shared; each kind supplies only its own rule
+        // through findCycleRefusalReason().
+        Display.heading("PART 5 - Operating an attraction");
+
+        Display.subheading("5.1 A ride runs a cycle (before and after)");
+        System.out.println("  Before: " + describeState(thunder));
+        thunder.displayWaitingLine();
+        thunder.runCycle();
+        System.out.println("  After:  " + describeState(thunder));
+        thunder.displayWaitingLine();
+        thunder.displayVisitHistory();
+
+        Display.subheading("5.2 A ride refuses to run when nobody is waiting");
+        thunder.runCycle();
+
+        Display.subheading("5.3 A ride refuses to run while it is closed for inspection");
+        chloe.performInspection(thunder, false, "unusual noise from the lift hill");
+        thunder.addToWaitingLine(hannah);
+        thunder.runCycle();                                   // refused: closed
+        chloe.performInspection(thunder, true, "faulty bearing replaced");
+        thunder.runCycle();                                   // now it runs
+
+        Display.subheading("5.4 An attraction refuses to run without an operator");
+        carousel.runCycle();                                  // nobody on duty yet
+        carousel.assignOperator(dan);
+
+        Display.subheading("5.5 A show goes ahead even to an empty house");
+        System.out.println("  Before: " + describeState(dolphin));
+        dolphin.runCycle();                                   // nobody waiting, but it still runs
+        System.out.println("  After:  " + describeState(dolphin));
+
+        Display.subheading("5.6 The same show with an audience, and without an operator");
+        dolphin.addToWaitingLine(daniel);
+        dolphin.addToWaitingLine(graceYounger);
+        dolphin.addToWaitingLine(mia);
+        dolphin.runCycle();
+        dolphin.removeOperator();
+        dolphin.runCycle();                                   // refused: no operator
+        dolphin.assignOperator(ben);
+
         Display.heading("End of demonstration - PROG2004 A2, Shuo Lu (25259133)");
     }
 
@@ -103,5 +246,11 @@ public class AssignmentTwo {
             System.out.println("  Rejected new Visitor(\"" + id + "\", \"" + name + "\", " + age
                     + ", " + heightCm + "): " + rejected.getMessage());
         }
+    }
+
+    private static String describeState(Attraction attraction) {
+        return attraction.getName() + " - waiting: " + attraction.getWaitingCount()
+                + ", seats served: " + attraction.getSeatsServed()
+                + ", cycles run: " + attraction.getCyclesRun();
     }
 }
