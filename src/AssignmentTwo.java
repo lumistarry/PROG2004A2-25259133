@@ -1,3 +1,8 @@
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -10,6 +15,11 @@ import java.util.List;
  * @author Shuo Lu (25259133)
  */
 public class AssignmentTwo {
+
+    private static final String BACKUP_FILE = "park-backup.txt";
+    private static final String CORRUPT_FILE = "park-backup-corrupt.txt";
+    private static final String MISSING_FILE = "park-backup-missing.txt";
+    private static final int INJECTED_BAD_LINES = 7;
 
     private AssignmentTwo() {
     }
@@ -255,6 +265,44 @@ public class AssignmentTwo {
                 + ", while the attractions between them have served " + countSeats(park)
                 + " seat(s): visitors who went on several attractions are counted once.");
 
+        // ===== PART 7 - Backing up and restoring the park =====
+        // One comma-separated text file, written and read with try-with-resources.
+        // A single bad line is reported and skipped rather than losing the rest.
+        Display.heading("PART 7 - Backing up and restoring the park");
+
+        Display.subheading("7.1 A park where every attraction has visitors waiting and visitors served");
+        thunder.addToWaitingLine(daniel);
+        thunder.addToWaitingLine(graceOlder);
+        carousel.addToWaitingLine(mia);
+        carousel.addToWaitingLine(isaac);
+        dolphin.addToWaitingLine(hannah);
+        park.displaySeatsServedPerAttraction();
+
+        Display.subheading("7.2 Saving the park to storage");
+        ParkFileStore store = new ParkFileStore(BACKUP_FILE);
+        store.save(park);
+        showFirstLinesOfFile(BACKUP_FILE, 12);
+
+        Display.subheading("7.3 Restoring the backup into a fresh, empty park");
+        ThemePark restoredPark = store.load("Sunshine Bay Theme Park (restored)");
+        compareParks(park, restoredPark);
+
+        Display.subheading("7.4 What happens when the file is missing?");
+        ParkFileStore missingStore = new ParkFileStore(MISSING_FILE);
+        ThemePark fromMissing = missingStore.load("Park from a missing file");
+        System.out.println("  The restore returned: " + (fromMissing == null ? "nothing" : fromMissing.toString())
+                + " - and the program is still running.");
+
+        Display.subheading("7.5 What happens when the file is corrupted?");
+        createCorruptBackup(BACKUP_FILE, CORRUPT_FILE);
+        ParkFileStore corruptStore = new ParkFileStore(CORRUPT_FILE);
+        ThemePark fromCorrupt = corruptStore.load("Park from a corrupted file");
+        if (fromCorrupt != null) {
+            System.out.println("  Despite " + corruptStore.getSkippedLineCount()
+                    + " unusable line(s), the park was rebuilt with " + fromCorrupt.getAttractionCount()
+                    + " attraction(s) and " + fromCorrupt.countDistinctVisitors() + " distinct visitor(s).");
+        }
+
         Display.heading("End of demonstration - PROG2004 A2, Shuo Lu (25259133)");
     }
 
@@ -290,5 +338,122 @@ public class AssignmentTwo {
             seats += attraction.getSeatsServed();
         }
         return seats;
+    }
+
+    private static void showFirstLinesOfFile(String fileName, int maxLines) {
+        System.out.println("  The first " + maxLines + " line(s) of \"" + fileName + "\":");
+        try (BufferedReader reader = new BufferedReader(new FileReader(fileName))) {
+            String line = reader.readLine();
+            int printed = 0;
+            while (line != null && printed < maxLines) {
+                System.out.println("      " + line);
+                printed++;
+                line = reader.readLine();
+            }
+            if (line != null) {
+                System.out.println("      ... (the rest of the file follows the same format)");
+            }
+        } catch (IOException exception) {
+            System.out.println("  Could not show the file: " + exception.getMessage());
+        }
+    }
+
+    private static void createCorruptBackup(String sourceFile, String targetFile) {
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new FileReader(sourceFile))) {
+            String line = reader.readLine();
+            while (line != null) {
+                lines.add(line);
+                line = reader.readLine();
+            }
+        } catch (IOException exception) {
+            System.out.println("  Could not read \"" + sourceFile + "\": " + exception.getMessage());
+            return;
+        }
+
+        try (PrintWriter writer = new PrintWriter(new FileWriter(targetFile))) {
+            int injectAfter = Math.min(10, lines.size());
+            for (int i = 0; i < lines.size(); i++) {
+                writer.println(lines.get(i));
+                if (i == injectAfter - 1) {
+                    writer.println("RIDE,901,Broken Ride,four,120,0");
+                    writer.println("WATERSLIDE,902,Mystery Slide,2,100,0");
+                    writer.println("SHOW,903,Half A Record,10");
+                    writer.println("QUEUE,999,9999,Ghost Visitor,30,170,VIP");
+                    writer.println("HISTORY,101,,No Name,30,170,VIP");
+                    writer.println(",,,");
+                    writer.println(",");
+                }
+            }
+            System.out.println("  Created a damaged copy \"" + targetFile + "\" containing "
+                    + INJECTED_BAD_LINES + " deliberately unusable lines.");
+        } catch (IOException exception) {
+            System.out.println("  Could not write \"" + targetFile + "\": " + exception.getMessage());
+        }
+    }
+
+    private static void compareParks(ThemePark original, ThemePark restored) {
+        if (restored == null) {
+            System.out.println("  Nothing was restored, so there is nothing to compare.");
+            return;
+        }
+        boolean everythingMatches = original.getAttractionCount() == restored.getAttractionCount();
+        System.out.println("  Attraction count: original " + original.getAttractionCount()
+                + " / restored " + restored.getAttractionCount());
+
+        for (Attraction before : original.getAttractions()) {
+            Attraction after = restored.findAttractionQuietly(before.getAttractionId());
+            if (after == null) {
+                System.out.println("    ID " + before.getAttractionId() + " -> MISSING from the restored park.");
+                everythingMatches = false;
+                continue;
+            }
+            boolean matches = before.getAttractionType().equals(after.getAttractionType())
+                    && before.getName().equals(after.getName())
+                    && before.getVisitorsPerCycle() == after.getVisitorsPerCycle()
+                    && before.getCyclesRun() == after.getCyclesRun()
+                    && describeOperator(before).equals(describeOperator(after))
+                    && sameVisitors(before.getWaitingLineSnapshot(), after.getWaitingLineSnapshot())
+                    && sameVisitors(before.getVisitHistorySnapshot(), after.getVisitHistorySnapshot());
+            everythingMatches = everythingMatches && matches;
+
+            System.out.println("    ID " + before.getAttractionId() + " "
+                    + (matches ? "MATCHES" : "DIFFERS") + ":");
+            System.out.println("        original: " + summariseForComparison(before));
+            System.out.println("        restored: " + summariseForComparison(after));
+        }
+        System.out.println("  Overall: the restored park is "
+                + (everythingMatches ? "identical to" : "NOT identical to") + " the saved park.");
+    }
+
+    private static String describeOperator(Attraction attraction) {
+        Staff operator = attraction.getOperator();
+        return operator == null ? "none" : operator.getName() + "/" + operator.getId();
+    }
+
+    private static String summariseForComparison(Attraction attraction) {
+        return attraction.getAttractionType() + " \"" + attraction.getName()
+                + "\", operator " + describeOperator(attraction)
+                + ", queue " + attraction.getWaitingCount()
+                + ", history " + attraction.getSeatsServed()
+                + ", cycles " + attraction.getCyclesRun();
+    }
+
+    private static boolean sameVisitors(List<Visitor> before, List<Visitor> after) {
+        if (before.size() != after.size()) {
+            return false;
+        }
+        for (int i = 0; i < before.size(); i++) {
+            Visitor one = before.get(i);
+            Visitor two = after.get(i);
+            if (!one.getId().equals(two.getId())
+                    || !one.getName().equals(two.getName())
+                    || one.getAge() != two.getAge()
+                    || one.getHeightCm() != two.getHeightCm()
+                    || !one.getTicketType().equals(two.getTicketType())) {
+                return false;
+            }
+        }
+        return true;
     }
 }
