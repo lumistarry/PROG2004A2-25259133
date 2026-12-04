@@ -6,6 +6,9 @@ import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Entry point for PROG2004 Assessment 2. The system has no user interface, so this class
@@ -303,6 +306,76 @@ public class AssignmentTwo {
                     + " attraction(s) and " + fromCorrupt.countDistinctVisitors() + " distinct visitor(s).");
         }
 
+        // ===== PART 8 - Running the park concurrently =====
+        // Attractions operate at the same time, each adding to one park-wide total
+        // that is protected with synchronized.
+        Display.heading("PART 8 - Running the park concurrently");
+
+        Display.subheading("8.1 Filling the queues for the evening session");
+        park.resetVisitorsServedToday();
+        List<Visitor> eveningCrowd = createCrowd(7001, 24);
+        addToLines(eveningCrowd, thunder, carousel, dolphin);
+        System.out.println("  Thunder Mountain: " + thunder.getWaitingCount() + " waiting | Merry-go-Round: "
+                + carousel.getWaitingCount() + " waiting | Dolphin Splash: " + dolphin.getWaitingCount() + " waiting.");
+        System.out.println("  Park-wide tally has been reset to " + park.getVisitorsServedToday() + ".");
+
+        int seatsBeforeConcurrentRun = countSeats(park);
+
+        Display.subheading("8.2 Two attractions running at the same time on their own threads");
+        Thread thunderThread = new Thread(new AttractionRunner(thunder, 2), "Thunder-Mountain-Thread");
+        Thread dolphinThread = new Thread(new AttractionRunner(dolphin, 2), "Dolphin-Splash-Thread");
+        thunderThread.start();
+        dolphinThread.start();
+        try {
+            // join() makes the main program wait until both have finished.
+            thunderThread.join();
+            dolphinThread.join();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            System.out.println("  The main program was interrupted while waiting for the attractions.");
+        }
+        System.out.println("  Both threads have finished. Park-wide tally so far: "
+                + park.getVisitorsServedToday() + " visitor(s).");
+
+        Display.subheading("8.3 The better way: hand every attraction to a pool of worker threads");
+        magic.assignOperator(chloe);
+        List<AttractionRunner> jobs = new ArrayList<>();
+        jobs.add(new AttractionRunner(thunder, 2));
+        jobs.add(new AttractionRunner(carousel, 2));
+        jobs.add(new AttractionRunner(dolphin, 2));
+        jobs.add(new AttractionRunner(magic, 2));
+
+        ExecutorService pool = Executors.newFixedThreadPool(jobs.size());
+        for (AttractionRunner job : jobs) {
+            pool.execute(job);
+        }
+        pool.shutdown();
+        try {
+            // awaitTermination is how the main program waits for the whole pool.
+            if (!pool.awaitTermination(30, TimeUnit.SECONDS)) {
+                System.out.println("  The attractions did not finish in time; shutting the pool down.");
+                pool.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            pool.shutdownNow();
+            Thread.currentThread().interrupt();
+            System.out.println("  The main program was interrupted while waiting for the pool.");
+        }
+        System.out.println("  Every attraction in the pool has finished.");
+
+        Display.subheading("8.4 The final park-wide total");
+        int seatsAfterConcurrentRun = countSeats(park);
+        int seatsThisSession = seatsAfterConcurrentRun - seatsBeforeConcurrentRun;
+        System.out.println("  Park-wide total reported by the shared variable : "
+                + park.getVisitorsServedToday() + " visitor(s)");
+        System.out.println("  Seats actually added to the attractions' histories: "
+                + seatsThisSession + " visitor(s)");
+        System.out.println("  The two agree? " + (park.getVisitorsServedToday() == seatsThisSession)
+                + "  - the synchronized tally did not lose a single count.");
+        park.displaySeatsServedPerAttraction();
+        System.out.println();
+        System.out.println("  " + park);
+
         Display.heading("End of demonstration - PROG2004 A2, Shuo Lu (25259133)");
     }
 
@@ -316,6 +389,7 @@ public class AssignmentTwo {
         }
     }
 
+    // Tries to build a visitor from values that should be rejected, and reports why.
     private static void tryToCreateVisitor(String id, String name, int age, int heightCm) {
         try {
             Visitor impossible = new Visitor(id, name, age, heightCm);
@@ -340,6 +414,31 @@ public class AssignmentTwo {
         return seats;
     }
 
+    private static List<Visitor> createCrowd(int startId, int count) {
+        String[] firstNames = {"Ava", "Noah", "Lily", "Ethan", "Zoe", "Liam", "Ruby", "Max"};
+        List<Visitor> crowd = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String id = String.valueOf(startId + i);
+            String name = firstNames[i % firstNames.length] + " Guest" + (i + 1);
+            int age = 18 + (i % 40);
+            int height = 150 + (i % 35);
+            crowd.add(new Visitor(id, name, age, height));
+        }
+        return crowd;
+    }
+
+    // Uses the batch method, so the console gets one summary line per attraction
+    // instead of 24 individual ones.
+    private static void addToLines(List<Visitor> crowd, Attraction... attractions) {
+        for (int i = 0; i < attractions.length; i++) {
+            List<Visitor> share = new ArrayList<>();
+            for (int j = i; j < crowd.size(); j += attractions.length) {
+                share.add(crowd.get(j));
+            }
+            attractions[i].addAllToWaitingLine(share);
+        }
+    }
+
     private static void showFirstLinesOfFile(String fileName, int maxLines) {
         System.out.println("  The first " + maxLines + " line(s) of \"" + fileName + "\":");
         try (BufferedReader reader = new BufferedReader(new FileReader(fileName))) {
@@ -358,6 +457,9 @@ public class AssignmentTwo {
         }
     }
 
+    // Injects every way a record can be broken: a non-numeric value, an unknown type,
+    // too few values, an unknown attraction, an empty ID, and two delimiter-only lines
+    // (those last two are the case where String.split returns an empty array).
     private static void createCorruptBackup(String sourceFile, String targetFile) {
         List<String> lines = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new FileReader(sourceFile))) {
@@ -392,6 +494,7 @@ public class AssignmentTwo {
         }
     }
 
+    // Checks a restored park against the original, attraction by attraction.
     private static void compareParks(ThemePark original, ThemePark restored) {
         if (restored == null) {
             System.out.println("  Nothing was restored, so there is nothing to compare.");
@@ -439,6 +542,7 @@ public class AssignmentTwo {
                 + ", cycles " + attraction.getCyclesRun();
     }
 
+    // Compares position by position, including every attribute rather than just the ID.
     private static boolean sameVisitors(List<Visitor> before, List<Visitor> after) {
         if (before.size() != after.size()) {
             return false;
