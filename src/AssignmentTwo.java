@@ -10,554 +10,482 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Entry point for PROG2004 Assessment 2. The system has no user interface, so this class
- * stands in for the people who would use it: it creates objects, exercises their
- * behaviour and lets the classes report what they did on the console.
- *
- * @author Shuo Lu (25259133)
- */
+
+//scripted eight-part demonstration followed by an interactive console
 public class AssignmentTwo {
 
     private static final String BACKUP_FILE = "park-backup.txt";
     private static final String CORRUPT_FILE = "park-backup-corrupt.txt";
     private static final String MISSING_FILE = "park-backup-missing.txt";
-    private static final int INJECTED_BAD_LINES = 7;
 
     private AssignmentTwo() {
     }
 
-    /**
-     * Runs the whole demonstration, one part of the assignment at a time.
-     *
-     * @param args not used
-     */
+
+
     public static void main(String[] args) {
-        Display.heading("PROG2004 Assessment 2 - Theme Park Attraction and Visitor Management");
+        Display.heading("PROG2004 A2 - Theme Park Management");
+        DemoContext ctx = new DemoContext();
 
-        // ===== PART 1 - Modelling the park's people =====
-        // Staff and Visitor both extend the abstract Person class. Visitor adds
-        // Comparable (ordering by age) and equals/hashCode (identity by ID).
-        Display.heading("PART 1 - Modelling the park's people");
+        //run the required demonstrations in order
+        part1People(ctx);
+        part2Attractions(ctx);
+        part3WaitingLine(ctx);
+        part4VisitHistory(ctx);
+        part5OperatingAttractions(ctx);
+        part6ManagingPark(ctx);
+        part7BackupAndRestore(ctx);
+        if (!part8Concurrency(ctx)) {
+            return; //an interrupted concurrent run ends the demonstration
+        }
 
-        Display.subheading("1.1 Creating staff and printing all of their details");
-        Staff alice = new Staff("2001", "Alice Nguyen", 41, "Senior Ride Operator", 7);
-        Staff ben = new Staff("2002", "Ben Carter", 24);           // overload: default job title
-        Staff chloe = new Staff("2003", "Chloe Diaz", 33, "Safety Inspector", 4);
-        Staff dan = new Staff("2004", "Dan Okafor", 29, "Ride Operator", 2);
-        System.out.println(alice);
-        System.out.println(ben);
-        System.out.println(chloe);
-        System.out.println(dan);
+        //only offer input after the required eight parts have finished
+        runInteractiveDemo(ctx.park);
+        Display.heading("End of demonstration");
+    }
 
-        Display.subheading("1.2 Creating visitors and printing all of their details");
-        Visitor hannah = new Visitor("9001", "Hannah Brooks", 34, 168, "VIP");
-        Visitor isaac = new Visitor("9002", "Isaac Wong", 12, 145);  // overload: Standard ticket
-        Visitor graceOlder = new Visitor("9003", "Grace Hall", 27, 160, "Standard");
-        Visitor daniel = new Visitor("9004", "Daniel Kim", 52, 177, "Season Pass");
-        Visitor graceYounger = new Visitor("9005", "Grace Hall", 19, 158);
-        Visitor mia = new Visitor("9006", "Mia Patel", 7, 105);
-        System.out.println(hannah);
-        System.out.println(isaac);
-        System.out.println(mia);
 
-        Display.subheading("1.3 Ordering visitors by age (Visitor implements Comparable)");
-        List<Visitor> guestList = new ArrayList<>();
-        guestList.add(hannah);
-        guestList.add(isaac);
-        guestList.add(graceOlder);
-        guestList.add(daniel);
-        guestList.add(graceYounger);
-        guestList.add(mia);
-        System.out.println("  Before sorting (the order they arrived at the gate):");
-        printVisitorList(guestList);
-        Collections.sort(guestList);   // uses Visitor.compareTo, whose natural order is age
-        System.out.println("  After Collections.sort(...) - youngest first:");
-        printVisitorList(guestList);
-        System.out.println("  Direct comparison: isaac.compareTo(daniel) = " + isaac.compareTo(daniel)
-                + " (negative means Isaac is younger).");
+    //shared objects keep the eight demonstrations connected without global state
+    private static final class DemoContext {
 
-        Display.subheading("1.4 Two visitor objects that describe the same person");
-        Visitor hannahAgain = new Visitor("9001", "H. Brooks", 34, 168, "VIP");
-        System.out.println("  A second object carrying ID 9001 equals the original? "
-                + hannahAgain.equals(hannah) + "  (equals and hashCode use the ID)");
-        System.out.println("  Matching hash codes? " + (hannahAgain.hashCode() == hannah.hashCode()));
+        private final Staff alice = new Staff("2001", "Alice Nguyen", 41, "Senior Ride Operator", 7);
+        private final Staff ben = new Staff("2002", "Ben Carter", 24);
+        private final Staff chloe = new Staff("2003", "Chloe Diaz", 33, "Safety Inspector", 4);
+        private final Staff dan = new Staff("2004", "Dan Okafor", 29, "Ride Operator", 2);
 
-        Display.subheading("1.5 An object can never be put into an invalid state");
-        tryToCreateVisitor("ABC123", "Bad ID", 30, 170);     // the ID must be numbers only
-        tryToCreateVisitor("9099", "   ", 30, 170);          // the name must not be empty
-        tryToCreateVisitor("9099", "Too Old", 500, 170);     // the age must be realistic
-        tryToCreateVisitor("9099", "Too Short", 30, 5);      // the height must be realistic
+        private final Visitor hannah = new Visitor("9001", "Hannah Brooks", 34, 168, "VIP");
+        private final Visitor isaac = new Visitor("9002", "Isaac Wong", 12, 145);
+        private final Visitor graceOlder = new Visitor("9003", "Grace Hall", 27, 150);
+        private final Visitor daniel = new Visitor("9004", "Daniel Kim", 52, 177, "Season Pass");
+        private final Visitor graceYounger = new Visitor("9005", "Grace Hall", 19, 158);
+        private final Visitor mia = new Visitor("9006", "Mia Patel", 7, 105);
+
+        private final Ride thunder = new Ride("101", "Thunder Mountain", 4, 120);
+        private final Ride carousel = new Ride("102", "Merry-go-Round", 6, 90);
+        private final Show dolphin = new Show("201", "Dolphin Splash", 8, 25, "Marine performance");
+        private final Show magic = new Show("202", "The Grand Illusion", 2, "Magic");
+        private final Toilet toilets = new Toilet("301", "North Toilets", "Main gate");
+        private final ThemePark park = new ThemePark("Sunshine Bay Theme Park");
+    }
+
+    //part 1: people, identity, validation and age ordering
+    private static void part1People(DemoContext ctx) {
+        Display.heading("PART 1 - People");
+        printDetails(ctx.alice, ctx.ben, ctx.chloe, ctx.dan);
+
+        printDetails(ctx.hannah, ctx.isaac, ctx.graceOlder,
+                ctx.daniel, ctx.graceYounger, ctx.mia);
+        List<Visitor> visitors = new ArrayList<>();
+        Collections.addAll(visitors, ctx.hannah, ctx.isaac, ctx.graceOlder,
+                ctx.daniel, ctx.graceYounger, ctx.mia);
+        Collections.sort(visitors);
+        System.out.println("Visitors ordered by age:");
+        printVisitorList(visitors);
+        System.out.println("Same ID denotes the same visitor? "
+                + ctx.hannah.equals(new Visitor("9001", "H. Brooks", 34, 168)));
         try {
-            hannah.setAge(-4);
-        } catch (IllegalArgumentException rejected) {
-            System.out.println("  Rejected setAge(-4): " + rejected.getMessage());
+            new Visitor("ABC123", "Invalid", 30, 170);
+        } catch (IllegalArgumentException exception) {
+            System.out.println("Rejected non-numeric ID: " + exception.getMessage());
         }
-        System.out.println("  Hannah is unchanged: " + hannah.getSummary());
-
-        // ===== PART 2 - Modelling the park's attractions =====
-        // Attraction is abstract, so no "generic attraction" can exist. Ride also
-        // implements Inspectable, a contract it shares with Toilet.
-        Display.heading("PART 2 - Modelling the park's attractions");
-
-        Display.subheading("2.1 Creating a ride, a show and a toilet");
-        Ride thunder = new Ride("101", "Thunder Mountain", 4, 120);
-        Ride carousel = new Ride("102", "Merry-go-Round", 6, 90);
-        Show dolphin = new Show("201", "Dolphin Splash", 8, 25, "Marine performance");
-        Toilet northToilets = new Toilet("301", "North Toilets", "Beside the main gate");
-        System.out.println(thunder);
-        System.out.println(carousel);
-        System.out.println(dolphin);
-        System.out.println(northToilets);
-        // This would not compile, which is the point of making Attraction abstract:
-        //     Attraction generic = new Attraction("999", "Generic", 2);
-
-        Display.subheading("2.2 One loop, three kinds of behaviour (polymorphism)");
-        List<Attraction> allAttractions = new ArrayList<>();
-        allAttractions.add(thunder);
-        allAttractions.add(carousel);
-        allAttractions.add(dolphin);
-        for (Attraction attraction : allAttractions) {
-            System.out.println("  ID " + attraction.getAttractionId() + " is a "
-                    + attraction.getAttractionType() + " called \"" + attraction.getName()
-                    + "\" taking " + attraction.getVisitorsPerCycle() + " visitor(s) per cycle."
-                    + "  Can staff inspect it? " + (attraction instanceof Inspectable ? "yes" : "no"));
+        try {
+            ctx.alice.setAge(10);
+        } catch (IllegalArgumentException exception) {
+            System.out.println("Rejected invalid staff age: " + exception.getMessage());
         }
+    }
 
-        Display.subheading("2.3 Assigning and removing an operator");
-        thunder.assignOperator(alice);
-        thunder.removeOperator();
-        thunder.removeOperator();          // there is nobody left to remove
-        thunder.assignOperator(alice);
-        dolphin.assignOperator(ben);
+    //part 2: attraction hierarchy, operators and shared inspection contract
+    private static void part2Attractions(DemoContext ctx) {
+        Display.heading("PART 2 - Attractions and inspection");
+        printDetails(ctx.thunder, ctx.carousel, ctx.dolphin, ctx.toilets);
+        //Attraction generic = new Attraction("999", "Generic", 2); //abstract: illegal
 
-        Display.subheading("2.4 A staff member inspects a ride (Inspectable)");
-        chloe.performInspection(thunder, true, "brakes and restraints checked");
+        ctx.thunder.assignOperator(ctx.alice);
+        ctx.thunder.removeOperator();
+        ctx.thunder.assignOperator(ctx.alice);
+        ctx.dolphin.assignOperator(ctx.ben);
+        ctx.chloe.performInspection(ctx.thunder, true, "brakes and restraints checked");
+        ctx.chloe.performInspection(ctx.toilets, true, "cleaned and restocked");
+    }
 
-        Display.subheading("2.5 The same method inspects a toilet, which is not an attraction");
-        chloe.performInspection(northToilets, true, "cleaned and restocked");
-        System.out.println("  The toilet is available to visitors again? " + northToilets.isAvailableToVisitors());
 
-        // ===== PART 3 - The waiting line =====
-        // A Queue (LinkedList): strictly first in, first out, with no cap.
-        Display.heading("PART 3 - The waiting line");
+    //part 3: unbounded FIFO waiting line
+    private static void part3WaitingLine(DemoContext ctx) {
+        Display.heading("PART 3 - Waiting line");
+        ctx.thunder.addToWaitingLine(ctx.hannah);
+        ctx.thunder.addToWaitingLine(ctx.isaac);
+        ctx.thunder.addToWaitingLine(ctx.graceOlder);
+        ctx.thunder.addToWaitingLine(ctx.mia); //refused: below Thunder's height limit
+        ctx.thunder.addToWaitingLine(ctx.daniel);
+        ctx.thunder.displayWaitingLine();
+        Visitor next = ctx.thunder.removeNextFromWaitingLine();
+        System.out.println("Removed next visitor: " + next.getSummary());
+        ctx.thunder.displayWaitingLine();
+    }
 
-        Display.subheading("3.1 Visitors join the line for Thunder Mountain");
-        thunder.addToWaitingLine(hannah);
-        thunder.addToWaitingLine(isaac);
-        thunder.addToWaitingLine(graceOlder);
-        thunder.addToWaitingLine(mia);       // 105 cm, and this ride requires 120 cm
-        thunder.addToWaitingLine(daniel);
 
-        Display.subheading("3.2 Displaying the line in the order the visitors joined");
-        thunder.displayWaitingLine();
+    //part 4: repeatable visit history and two independent orderings
+    private static void part4VisitHistory(DemoContext ctx) {
+        Display.heading("PART 4 - Visit history");
+        ctx.carousel.recordVisit(ctx.graceOlder);
+        ctx.carousel.recordVisit(ctx.hannah);
+        ctx.carousel.recordVisit(ctx.graceYounger);
+        ctx.carousel.recordVisit(ctx.daniel);
+        ctx.carousel.recordVisit(ctx.isaac);
+        ctx.carousel.recordVisit(ctx.graceOlder); //duplicates are valid seat records
+        ctx.carousel.hasServed(ctx.daniel);
+        ctx.carousel.hasServed(ctx.mia);
+        ctx.carousel.hasServed(new Visitor("9001", "Different name", 34, 168));
+        System.out.println("History size: " + ctx.carousel.getSeatsServed());
+        ctx.carousel.displayVisitHistory();
+        ctx.carousel.displayVisitHistoryByAge();
+        ctx.carousel.displayVisitHistoryByNameThenHeight();
+    }
 
-        Display.subheading("3.3 Serving the visitor at the front of the line");
-        Visitor firstServed = thunder.removeNextFromWaitingLine();
-        System.out.println("  The method returned: " + firstServed.getSummary());
-        thunder.displayWaitingLine();
+    //part 5: shared cycle procedure with subclass-specific refusal rules
+    private static void part5OperatingAttractions(DemoContext ctx) {
+        Display.heading("PART 5 - Operating attractions");
+        showCycle(ctx.thunder);
+        ctx.thunder.displayWaitingLine();
+        ctx.thunder.displayVisitHistory();
+        ctx.thunder.runCycle(); //ride refuses an empty queue
 
-        Display.subheading("3.4 Mia is tall enough for the gentler ride, and an empty line reports itself");
-        carousel.addToWaitingLine(mia);
-        carousel.displayWaitingLine();
-        carousel.removeNextFromWaitingLine();
-        carousel.removeNextFromWaitingLine();   // the line is now empty
-        carousel.displayWaitingLine();
+        ctx.chloe.performInspection(ctx.thunder, false, "unusual lift-hill noise");
+        ctx.thunder.addToWaitingLine(ctx.hannah);
+        ctx.thunder.runCycle(); //refused while closed
+        ctx.chloe.performInspection(ctx.thunder, true, "bearing replaced");
+        ctx.thunder.runCycle();
 
-        // ===== PART 4 - The visit history =====
-        // An ArrayList: it grows, keeps service order, and may hold the same
-        // visitor twice.
-        Display.heading("PART 4 - The visit history");
+        ctx.carousel.runCycle(); //no operator
+        ctx.carousel.assignOperator(ctx.dan);
+        showCycle(ctx.dolphin); //empty show still completes a cycle
+        ctx.dolphin.addToWaitingLine(ctx.daniel);
+        ctx.dolphin.addToWaitingLine(ctx.graceYounger);
+        ctx.dolphin.addToWaitingLine(ctx.mia);
+        ctx.dolphin.runCycle();
+        ctx.dolphin.removeOperator();
+        ctx.dolphin.runCycle(); //show also needs an operator
+        ctx.dolphin.assignOperator(ctx.ben);
+    }
 
-        Display.subheading("4.1 Recording visitors in the Merry-go-Round's history");
-        carousel.recordVisit(graceOlder);
-        carousel.recordVisit(hannah);
-        carousel.recordVisit(graceYounger);
-        carousel.recordVisit(daniel);
-        carousel.recordVisit(isaac);
-        carousel.recordVisit(graceOlder);    // Grace came back for a second ride
-
-        Display.subheading("4.2 Is a particular visitor in the history?");
-        carousel.hasServed(daniel);
-        carousel.hasServed(mia);
-        Visitor hannahFromTheGate = new Visitor("9001", "Hannah Brooks", 34, 168, "VIP");
-        System.out.println("  A brand new object carrying ID 9001 is still recognised:");
-        carousel.hasServed(hannahFromTheGate);
-
-        Display.subheading("4.3 How many seats has the attraction served?");
-        System.out.println("  Merry-go-Round has served " + carousel.getSeatsServed()
-                + " seat(s) (Grace Hall is counted twice because she rode twice).");
-
-        Display.subheading("4.4 The history in the order visitors were served");
-        carousel.displayVisitHistory();
-
-        Display.subheading("4.5 The same history ordered by age (Comparable)");
-        carousel.displayVisitHistoryByAge();
-
-        Display.subheading("4.6 The same history ordered by name, then age (Comparator)");
-        carousel.displayVisitHistoryByNameThenAge();
-
-        // ===== PART 5 - Operating an attraction =====
-        // runCycle() is final and shared; each kind supplies only its own rule
-        // through findCycleRefusalReason().
-        Display.heading("PART 5 - Operating an attraction");
-
-        Display.subheading("5.1 A ride runs a cycle (before and after)");
-        System.out.println("  Before: " + describeState(thunder));
-        thunder.displayWaitingLine();
-        thunder.runCycle();
-        System.out.println("  After:  " + describeState(thunder));
-        thunder.displayWaitingLine();
-        thunder.displayVisitHistory();
-
-        Display.subheading("5.2 A ride refuses to run when nobody is waiting");
-        thunder.runCycle();
-
-        Display.subheading("5.3 A ride refuses to run while it is closed for inspection");
-        chloe.performInspection(thunder, false, "unusual noise from the lift hill");
-        thunder.addToWaitingLine(hannah);
-        thunder.runCycle();                                   // refused: closed
-        chloe.performInspection(thunder, true, "faulty bearing replaced");
-        thunder.runCycle();                                   // now it runs
-
-        Display.subheading("5.4 An attraction refuses to run without an operator");
-        carousel.runCycle();                                  // nobody on duty yet
-        carousel.assignOperator(dan);
-
-        Display.subheading("5.5 A show goes ahead even to an empty house");
-        System.out.println("  Before: " + describeState(dolphin));
-        dolphin.runCycle();                                   // nobody waiting, but it still runs
-        System.out.println("  After:  " + describeState(dolphin));
-
-        Display.subheading("5.6 The same show with an audience, and without an operator");
-        dolphin.addToWaitingLine(daniel);
-        dolphin.addToWaitingLine(graceYounger);
-        dolphin.addToWaitingLine(mia);
-        dolphin.runCycle();
-        dolphin.removeOperator();
-        dolphin.runCycle();                                   // refused: no operator
-        dolphin.assignOperator(ben);
-
-        // ===== PART 6 - Managing the park =====
-        // A LinkedHashMap keyed by ID gives one-step lookup; a HashSet counts
-        // distinct visitors.
+    //part 6: direct map lookup, seat totals and distinct visitors
+    private static void part6ManagingPark(DemoContext ctx) {
         Display.heading("PART 6 - Managing the park");
+        ctx.park.registerAttraction(ctx.thunder);
+        ctx.park.registerAttraction(ctx.carousel);
+        ctx.park.registerAttraction(ctx.dolphin);
+        ctx.park.registerAttraction(ctx.magic);
+        ctx.park.registerAttraction(new Ride("101", "Duplicate ID", 4));
+        System.out.println(ctx.park.findAttraction("201"));
+        ctx.park.findAttraction("999");
+        ctx.park.displaySeatsServedPerAttraction();
+        ctx.park.displayDistinctVisitors();
+    }
 
-        Display.subheading("6.1 Registering attractions of different kinds");
-        ThemePark park = new ThemePark("Sunshine Bay Theme Park");
-        Show magic = new Show("202", "The Grand Illusion", 30, "Magic");
-        park.registerAttraction(thunder);
-        park.registerAttraction(carousel);
-        park.registerAttraction(dolphin);
-        park.registerAttraction(magic);
-        park.registerAttraction(new Ride("101", "Copy of Thunder Mountain", 4));  // duplicate ID
-        park.registerAttraction(null);
+    //part 7: complete backup, fresh restore and malformed-file recovery
+    private static void part7BackupAndRestore(DemoContext ctx) {
+        Display.heading("PART 7 - Backup and restore");
+        ctx.thunder.addToWaitingLine(ctx.daniel);
+        ctx.thunder.addToWaitingLine(ctx.graceOlder);
+        ctx.carousel.addToWaitingLine(ctx.mia);
+        ctx.carousel.addToWaitingLine(ctx.isaac);
+        ctx.dolphin.addToWaitingLine(ctx.hannah);
+        ctx.magic.assignOperator(ctx.chloe);
+        ctx.magic.addToWaitingLine(ctx.hannah);
+        ctx.magic.addToWaitingLine(ctx.daniel);
+        ctx.magic.addToWaitingLine(ctx.graceYounger);
+        ctx.magic.runCycle(); //every attraction now has history and a waiting visitor
 
-        Display.subheading("6.2 Looking an attraction up directly by its identifier");
-        Attraction found = park.findAttraction("201");
-        System.out.println("  The object that came back:");
-        System.out.println(found);
-        park.findAttraction("999");
-
-        Display.subheading("6.3 How busy has each attraction been?");
-        park.displaySeatsServedPerAttraction();
-
-        Display.subheading("6.4 How many different people has the park admitted?");
-        park.displayDistinctVisitors();
-        System.out.println("  countDistinctVisitors() = " + park.countDistinctVisitors()
-                + ", while the attractions between them have served " + countSeats(park)
-                + " seat(s): visitors who went on several attractions are counted once.");
-
-        // ===== PART 7 - Backing up and restoring the park =====
-        // One comma-separated text file, written and read with try-with-resources.
-        // A single bad line is reported and skipped rather than losing the rest.
-        Display.heading("PART 7 - Backing up and restoring the park");
-
-        Display.subheading("7.1 A park where every attraction has visitors waiting and visitors served");
-        thunder.addToWaitingLine(daniel);
-        thunder.addToWaitingLine(graceOlder);
-        carousel.addToWaitingLine(mia);
-        carousel.addToWaitingLine(isaac);
-        dolphin.addToWaitingLine(hannah);
-        park.displaySeatsServedPerAttraction();
-
-        Display.subheading("7.2 Saving the park to storage");
         ParkFileStore store = new ParkFileStore(BACKUP_FILE);
-        store.save(park);
-        showFirstLinesOfFile(BACKUP_FILE, 12);
-
-        Display.subheading("7.3 Restoring the backup into a fresh, empty park");
-        ThemePark restoredPark = store.load("Sunshine Bay Theme Park (restored)");
-        compareParks(park, restoredPark);
-
-        Display.subheading("7.4 What happens when the file is missing?");
-        ParkFileStore missingStore = new ParkFileStore(MISSING_FILE);
-        ThemePark fromMissing = missingStore.load("Park from a missing file");
-        System.out.println("  The restore returned: " + (fromMissing == null ? "nothing" : fromMissing.toString())
-                + " - and the program is still running.");
-
-        Display.subheading("7.5 What happens when the file is corrupted?");
-        createCorruptBackup(BACKUP_FILE, CORRUPT_FILE);
-        ParkFileStore corruptStore = new ParkFileStore(CORRUPT_FILE);
-        ThemePark fromCorrupt = corruptStore.load("Park from a corrupted file");
-        if (fromCorrupt != null) {
-            System.out.println("  Despite " + corruptStore.getSkippedLineCount()
-                    + " unusable line(s), the park was rebuilt with " + fromCorrupt.getAttractionCount()
-                    + " attraction(s) and " + fromCorrupt.countDistinctVisitors() + " distinct visitor(s).");
+        boolean saved = store.save(ctx.park);
+        if (saved) {
+            ThemePark restored = store.load(ctx.park.getParkName());
+            compareParks(ctx.park, restored);
         }
 
-        // ===== PART 8 - Running the park concurrently =====
-        // Attractions operate at the same time, each adding to one park-wide total
-        // that is protected with synchronized.
+        ThemePark missing = new ParkFileStore(MISSING_FILE).load("Missing-file park");
+        System.out.println("Missing-file restore returned null? " + (missing == null));
+        if (saved) {
+            createCorruptBackup(BACKUP_FILE, CORRUPT_FILE);
+            ParkFileStore corruptStore = new ParkFileStore(CORRUPT_FILE);
+            ThemePark recovered = corruptStore.load("Corrupt-file park");
+            if (recovered != null) {
+                System.out.println("Recovered " + recovered.getAttractionCount()
+                        + " attractions; skipped " + corruptStore.getSkippedLineCount() + " bad lines.");
+            }
+        }
+    }
+
+    //part 8: concurrent cycles updating one synchronized park tally
+    private static boolean part8Concurrency(DemoContext ctx) {
         Display.heading("PART 8 - Running the park concurrently");
+        ctx.park.resetVisitorsServedToday();
+        addToLines(createCrowd(7001, 24), ctx.thunder, ctx.carousel, ctx.dolphin);
+        System.out.println("Waiting: Thunder=" + ctx.thunder.getWaitingCount()
+                + ", Carousel=" + ctx.carousel.getWaitingCount()
+                + ", Dolphin=" + ctx.dolphin.getWaitingCount()
+                + ", Magic=" + ctx.magic.getWaitingCount());
+        int seatsBefore = ctx.park.getTotalSeatsServed();
 
-        Display.subheading("8.1 Filling the queues for the evening session");
-        park.resetVisitorsServedToday();
-        List<Visitor> eveningCrowd = createCrowd(7001, 24);
-        addToLines(eveningCrowd, thunder, carousel, dolphin);
-        System.out.println("  Thunder Mountain: " + thunder.getWaitingCount() + " waiting | Merry-go-Round: "
-                + carousel.getWaitingCount() + " waiting | Dolphin Splash: " + dolphin.getWaitingCount() + " waiting.");
-        System.out.println("  Park-wide tally has been reset to " + park.getVisitorsServedToday() + ".");
-
-        int seatsBeforeConcurrentRun = countSeats(park);
-
-        Display.subheading("8.2 Two attractions running at the same time on their own threads");
-        Thread thunderThread = new Thread(new AttractionRunner(thunder, 2), "Thunder-Mountain-Thread");
-        Thread dolphinThread = new Thread(new AttractionRunner(dolphin, 2), "Dolphin-Splash-Thread");
-        thunderThread.start();
-        dolphinThread.start();
+        Thread rideThread = new Thread(new AttractionRunner(ctx.thunder, 2), "ride-thread");
+        Thread showThread = new Thread(new AttractionRunner(ctx.dolphin, 2), "show-thread");
+        rideThread.start();
+        showThread.start();
         try {
-            // join() makes the main program wait until both have finished.
-            thunderThread.join();
-            dolphinThread.join();
-        } catch (InterruptedException interrupted) {
+            rideThread.join();
+            showThread.join();
+        } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            System.out.println("  The main program was interrupted while waiting for the attractions.");
+            System.out.println("Interrupted before all manual threads finished; demonstration stopped.");
+            return false;
         }
-        System.out.println("  Both threads have finished. Park-wide tally so far: "
-                + park.getVisitorsServedToday() + " visitor(s).");
+        System.out.println("Both joined threads finished; tally=" + ctx.park.getVisitorsServedToday());
 
-        Display.subheading("8.3 The better way: hand every attraction to a pool of worker threads");
-        magic.assignOperator(chloe);
         List<AttractionRunner> jobs = new ArrayList<>();
-        jobs.add(new AttractionRunner(thunder, 2));
-        jobs.add(new AttractionRunner(carousel, 2));
-        jobs.add(new AttractionRunner(dolphin, 2));
-        jobs.add(new AttractionRunner(magic, 2));
-
+        jobs.add(new AttractionRunner(ctx.thunder, 2));
+        jobs.add(new AttractionRunner(ctx.carousel, 2));
+        jobs.add(new AttractionRunner(ctx.dolphin, 2));
+        jobs.add(new AttractionRunner(ctx.magic, 2));
         ExecutorService pool = Executors.newFixedThreadPool(jobs.size());
         for (AttractionRunner job : jobs) {
             pool.execute(job);
         }
         pool.shutdown();
         try {
-            // awaitTermination is how the main program waits for the whole pool.
             if (!pool.awaitTermination(30, TimeUnit.SECONDS)) {
-                System.out.println("  The attractions did not finish in time; shutting the pool down.");
                 pool.shutdownNow();
+                System.out.println("Pool did not finish; demonstration stopped.");
+                return false;
             }
-        } catch (InterruptedException interrupted) {
+        } catch (InterruptedException exception) {
             pool.shutdownNow();
             Thread.currentThread().interrupt();
-            System.out.println("  The main program was interrupted while waiting for the pool.");
+            System.out.println("Interrupted before the pool finished; demonstration stopped.");
+            return false;
         }
-        System.out.println("  Every attraction in the pool has finished.");
+        System.out.println("All pooled jobs finished.");
 
-        Display.subheading("8.4 The final park-wide total");
-        int seatsAfterConcurrentRun = countSeats(park);
-        int seatsThisSession = seatsAfterConcurrentRun - seatsBeforeConcurrentRun;
-        System.out.println("  Park-wide total reported by the shared variable : "
-                + park.getVisitorsServedToday() + " visitor(s)");
-        System.out.println("  Seats actually added to the attractions' histories: "
-                + seatsThisSession + " visitor(s)");
-        System.out.println("  The two agree? " + (park.getVisitorsServedToday() == seatsThisSession)
-                + "  - the synchronized tally did not lose a single count.");
-        park.displaySeatsServedPerAttraction();
-        System.out.println();
-        System.out.println("  " + park);
-
-        Display.heading("End of demonstration - PROG2004 A2, Shuo Lu (25259133)");
+        int sessionSeats = ctx.park.getTotalSeatsServed() - seatsBefore; //isolate concurrent session
+        System.out.println("Shared tally=" + ctx.park.getVisitorsServedToday()
+                + ", actual session seats=" + sessionSeats
+                + ", equal? " + (ctx.park.getVisitorsServedToday() == sessionSeats));
+        ctx.park.displaySeatsServedPerAttraction();
+        return true;
     }
 
-    // ---------------------------------------------------------------------
-    // Helper methods used by the demonstration above
-    // ---------------------------------------------------------------------
+
+    //starts only after the required eight-part simulation has finished
+    private static void runInteractiveDemo(ThemePark park) {
+        java.util.Scanner scanner = new java.util.Scanner(System.in);
+        System.out.println("Interactive console. No GUI is required.");
+        while (true) {
+            System.out.println("\n1. List attractions");
+            System.out.println("2. Create a visitor and join a queue");
+            System.out.println("3. Run one attraction cycle");
+            System.out.println("0. Exit interactive mode");
+            String choice = readInput(scanner, "Choose an option: ");
+            if (choice == null || choice.equals("0")) {
+                return;
+            }
+            switch (choice) {
+                case "1":
+                    park.displaySeatsServedPerAttraction();
+                    break;
+                case "2":
+                    addInteractiveVisitor(park, scanner);
+                    break;
+                case "3":
+                    Attraction attraction = chooseAttraction(park, scanner);
+                    if (attraction != null) {
+                        showCycle(attraction);
+                    }
+                    break;
+                default:
+                    System.out.println("Unknown option; choose 0, 1, 2 or 3.");
+            }
+        }
+    }
+
+    //list the available IDs, then resolve the user's input through the map
+    private static Attraction chooseAttraction(ThemePark park, java.util.Scanner scanner) {
+        park.displaySeatsServedPerAttraction();
+        String id = readInput(scanner, "Attraction ID (blank to cancel): ");
+        return id == null || id.isEmpty() ? null : park.findAttraction(id);
+    }
+
+    //reuse Visitor validation and the normal queue rules for interactive input
+    private static void addInteractiveVisitor(ThemePark park, java.util.Scanner scanner) {
+        Attraction attraction = chooseAttraction(park, scanner);
+        if (attraction == null) {
+            return;
+        }
+        String id = readInput(scanner, "Visitor ID (digits only): ");
+        String name = readInput(scanner, "Visitor name: ");
+        String ageText = readInput(scanner, "Visitor age: ");
+        String heightText = readInput(scanner, "Visitor height in cm: ");
+        if (id == null || name == null || ageText == null || heightText == null) {
+            return;
+        }
+        try {
+            Visitor visitor = new Visitor(id, name, Integer.parseInt(ageText),
+                    Integer.parseInt(heightText));
+            attraction.addToWaitingLine(visitor);
+        } catch (NumberFormatException exception) {
+            System.out.println("Age and height must be whole numbers.");
+        } catch (IllegalArgumentException exception) {
+            System.out.println("Visitor rejected: " + exception.getMessage());
+        }
+    }
+
+    //return null at end-of-input so the menu can close cleanly
+    private static String readInput(java.util.Scanner scanner, String prompt) {
+        System.out.print(prompt);
+        return scanner.hasNextLine() ? scanner.nextLine().replace("\uFEFF", "").trim() : null;
+    }
+
+    private static void printDetails(Object... objects) {
+        for (Object object : objects) {
+            System.out.println(object);
+        }
+    }
 
     private static void printVisitorList(List<Visitor> visitors) {
-        for (int i = 0; i < visitors.size(); i++) {
-            System.out.println("      " + (i + 1) + ". " + visitors.get(i).getSummary());
+        for (Visitor visitor : visitors) {
+            System.out.println("  " + visitor.getSummary());
         }
     }
 
-    // Tries to build a visitor from values that should be rejected, and reports why.
-    private static void tryToCreateVisitor(String id, String name, int age, int heightCm) {
-        try {
-            Visitor impossible = new Visitor(id, name, age, heightCm);
-            System.out.println("  Unexpectedly created: " + impossible.getSummary());
-        } catch (IllegalArgumentException rejected) {
-            System.out.println("  Rejected new Visitor(\"" + id + "\", \"" + name + "\", " + age
-                    + ", " + heightCm + "): " + rejected.getMessage());
-        }
+    private static void showCycle(Attraction attraction) {
+        System.out.println("Before: waiting=" + attraction.getWaitingCount()
+                + ", history=" + attraction.getSeatsServed()
+                + ", cycles=" + attraction.getCyclesRun());
+        attraction.runCycle();
+        System.out.println("After:  waiting=" + attraction.getWaitingCount()
+                + ", history=" + attraction.getSeatsServed()
+                + ", cycles=" + attraction.getCyclesRun());
     }
 
-    private static String describeState(Attraction attraction) {
-        return attraction.getName() + " - waiting: " + attraction.getWaitingCount()
-                + ", seats served: " + attraction.getSeatsServed()
-                + ", cycles run: " + attraction.getCyclesRun();
-    }
-
-    private static int countSeats(ThemePark park) {
-        int seats = 0;
-        for (Attraction attraction : park.getAttractions()) {
-            seats += attraction.getSeatsServed();
-        }
-        return seats;
-    }
-
-    private static List<Visitor> createCrowd(int startId, int count) {
-        String[] firstNames = {"Ava", "Noah", "Lily", "Ethan", "Zoe", "Liam", "Ruby", "Max"};
+    private static List<Visitor> createCrowd(int firstId, int count) {
         List<Visitor> crowd = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            String id = String.valueOf(startId + i);
-            String name = firstNames[i % firstNames.length] + " Guest" + (i + 1);
-            int age = 18 + (i % 40);
-            int height = 150 + (i % 35);
-            crowd.add(new Visitor(id, name, age, height));
+            crowd.add(new Visitor(String.valueOf(firstId + i), "Guest" + (i + 1),
+                    18 + i % 40, 150 + i % 35));
         }
         return crowd;
     }
 
-    // Uses the batch method, so the console gets one summary line per attraction
-    // instead of 24 individual ones.
+    //distribute arrivals cyclically while preserving relative arrival order
     private static void addToLines(List<Visitor> crowd, Attraction... attractions) {
         for (int i = 0; i < attractions.length; i++) {
-            List<Visitor> share = new ArrayList<>();
+            List<Visitor> group = new ArrayList<>();
             for (int j = i; j < crowd.size(); j += attractions.length) {
-                share.add(crowd.get(j));
+                group.add(crowd.get(j));
             }
-            attractions[i].addAllToWaitingLine(share);
+            attractions[i].addAllToWaitingLine(group);
         }
     }
 
-    private static void showFirstLinesOfFile(String fileName, int maxLines) {
-        System.out.println("  The first " + maxLines + " line(s) of \"" + fileName + "\":");
-        try (BufferedReader reader = new BufferedReader(new FileReader(fileName))) {
-            String line = reader.readLine();
-            int printed = 0;
-            while (line != null && printed < maxLines) {
-                System.out.println("      " + line);
-                printed++;
-                line = reader.readLine();
-            }
-            if (line != null) {
-                System.out.println("      ... (the rest of the file follows the same format)");
-            }
-        } catch (IOException exception) {
-            System.out.println("  Could not show the file: " + exception.getMessage());
-        }
-    }
-
-    // Injects every way a record can be broken: a non-numeric value, an unknown type,
-    // too few values, an unknown attraction, an empty ID, and two delimiter-only lines
-    // (those last two are the case where String.split returns an empty array).
-    private static void createCorruptBackup(String sourceFile, String targetFile) {
+    //copy a valid backup and inject seven malformed records
+    private static void createCorruptBackup(String source, String target) {
         List<String> lines = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(new FileReader(sourceFile))) {
+        try (BufferedReader reader = new BufferedReader(new FileReader(source))) {
             String line = reader.readLine();
             while (line != null) {
                 lines.add(line);
                 line = reader.readLine();
             }
         } catch (IOException exception) {
-            System.out.println("  Could not read \"" + sourceFile + "\": " + exception.getMessage());
+            System.out.println("Could not read source backup: " + exception.getMessage());
             return;
         }
 
-        try (PrintWriter writer = new PrintWriter(new FileWriter(targetFile))) {
-            int injectAfter = Math.min(10, lines.size());
+        try (PrintWriter writer = new PrintWriter(new FileWriter(target))) {
+            int insertAfter = Math.min(10, lines.size());
             for (int i = 0; i < lines.size(); i++) {
                 writer.println(lines.get(i));
-                if (i == injectAfter - 1) {
+                if (i == insertAfter - 1) {
                     writer.println("RIDE,901,Broken Ride,four,120,0");
-                    writer.println("WATERSLIDE,902,Mystery Slide,2,100,0");
-                    writer.println("SHOW,903,Half A Record,10");
-                    writer.println("QUEUE,999,9999,Ghost Visitor,30,170,VIP");
-                    writer.println("HISTORY,101,,No Name,30,170,VIP");
+                    writer.println("WATERSLIDE,902,Unknown,2,100,0");
+                    writer.println("SHOW,903,Too Short,10");
+                    writer.println("QUEUE,999,9999,Unknown Attraction,30,170,VIP");
+                    writer.println("HISTORY,101,,Empty ID,30,170,VIP");
                     writer.println(",,,");
-                    writer.println(",");
+                    writer.println("INSPECTION,101,perhaps,1,FAILED,Chloe");
                 }
             }
-            System.out.println("  Created a damaged copy \"" + targetFile + "\" containing "
-                    + INJECTED_BAD_LINES + " deliberately unusable lines.");
+            if (writer.checkError()) {
+                throw new IOException("the writer reported an output error");
+            }
         } catch (IOException exception) {
-            System.out.println("  Could not write \"" + targetFile + "\": " + exception.getMessage());
-        }
-    }
-
-    // Checks a restored park against the original, attraction by attraction.
-    private static void compareParks(ThemePark original, ThemePark restored) {
-        if (restored == null) {
-            System.out.println("  Nothing was restored, so there is nothing to compare.");
+            System.out.println("Could not create corrupt backup: " + exception.getMessage());
             return;
         }
-        boolean everythingMatches = original.getAttractionCount() == restored.getAttractionCount();
-        System.out.println("  Attraction count: original " + original.getAttractionCount()
-                + " / restored " + restored.getAttractionCount());
+        System.out.println("Created corrupt copy with seven bad lines.");
+    }
 
+    private static void compareParks(ThemePark original, ThemePark restored) {
+        if (restored == null) {
+            System.out.println("Restore returned no park.");
+            return;
+        }
+        boolean matches = original.getParkName().equals(restored.getParkName())
+                && original.getAttractionCount() == restored.getAttractionCount()
+                && original.getVisitorsServedToday() == restored.getVisitorsServedToday();
         for (Attraction before : original.getAttractions()) {
             Attraction after = restored.findAttractionQuietly(before.getAttractionId());
-            if (after == null) {
-                System.out.println("    ID " + before.getAttractionId() + " -> MISSING from the restored park.");
-                everythingMatches = false;
-                continue;
-            }
-            boolean matches = before.getAttractionType().equals(after.getAttractionType())
-                    && before.getName().equals(after.getName())
-                    && before.getVisitorsPerCycle() == after.getVisitorsPerCycle()
-                    && before.getCyclesRun() == after.getCyclesRun()
-                    && describeOperator(before).equals(describeOperator(after))
-                    && sameVisitors(before.getWaitingLineSnapshot(), after.getWaitingLineSnapshot())
-                    && sameVisitors(before.getVisitHistorySnapshot(), after.getVisitHistorySnapshot());
-            everythingMatches = everythingMatches && matches;
-
-            System.out.println("    ID " + before.getAttractionId() + " "
-                    + (matches ? "MATCHES" : "DIFFERS") + ":");
-            System.out.println("        original: " + summariseForComparison(before));
-            System.out.println("        restored: " + summariseForComparison(after));
+            boolean attractionMatches = after != null && sameAttraction(before, after);
+            matches = matches && attractionMatches;
+            System.out.println("  " + before.getAttractionId() + " "
+                    + (attractionMatches ? "MATCHES" : "DIFFERS") + ": " + summary(before));
         }
-        System.out.println("  Overall: the restored park is "
-                + (everythingMatches ? "identical to" : "NOT identical to") + " the saved park.");
+        System.out.println("All saved park state matches? " + matches
+                + "; restored tally=" + restored.getVisitorsServedToday());
     }
 
-    private static String describeOperator(Attraction attraction) {
-        Staff operator = attraction.getOperator();
-        return operator == null ? "none" : operator.getName() + "/" + operator.getId();
-    }
 
-    private static String summariseForComparison(Attraction attraction) {
-        return attraction.getAttractionType() + " \"" + attraction.getName()
-                + "\", operator " + describeOperator(attraction)
-                + ", queue " + attraction.getWaitingCount()
-                + ", history " + attraction.getSeatsServed()
-                + ", cycles " + attraction.getCyclesRun();
-    }
-
-    // Compares position by position, including every attribute rather than just the ID.
-    private static boolean sameVisitors(List<Visitor> before, List<Visitor> after) {
-        if (before.size() != after.size()) {
+    //compare rendered state plus snapshots so every saved field is checked
+    private static boolean sameAttraction(Attraction before, Attraction after) {
+        if (!before.toString().equals(after.toString())
+                || !sameVisitors(before.getWaitingLineSnapshot(), after.getWaitingLineSnapshot())
+                || !sameVisitors(before.getVisitHistorySnapshot(), after.getVisitHistorySnapshot())) {
             return false;
         }
-        for (int i = 0; i < before.size(); i++) {
-            Visitor one = before.get(i);
-            Visitor two = after.get(i);
-            if (!one.getId().equals(two.getId())
-                    || !one.getName().equals(two.getName())
-                    || one.getAge() != two.getAge()
-                    || one.getHeightCm() != two.getHeightCm()
-                    || !one.getTicketType().equals(two.getTicketType())) {
+        if (before instanceof Ride && !((Ride) before).getInspectionStatus()
+                .equals(((Ride) after).getInspectionStatus())) {
+            return false;
+        }
+        Staff first = before.getOperator();
+        Staff second = after.getOperator();
+        if (first == null || second == null) {
+            return first == second;
+        }
+        return first.toString().equals(second.toString());
+    }
+
+    private static boolean sameVisitors(List<Visitor> first, List<Visitor> second) {
+        if (first.size() != second.size()) {
+            return false;
+        }
+        for (int i = 0; i < first.size(); i++) {
+            if (!first.get(i).toString().equals(second.get(i).toString())) {
                 return false;
             }
         }
         return true;
     }
+
+    private static String summary(Attraction attraction) {
+        Staff operator = attraction.getOperator();
+        return attraction.getName() + ", operator="
+                + (operator == null ? "none" : operator.getName())
+                + ", waiting=" + attraction.getWaitingCount()
+                + ", history=" + attraction.getSeatsServed()
+                + ", cycles=" + attraction.getCyclesRun();
+    }
 }
+
+
+
+
+
